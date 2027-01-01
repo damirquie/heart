@@ -3,173 +3,264 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Для тебя</title>
+  <title>Букет для тебя</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
       height: 100%;
-      background: #07070b;
-      color: #fff;
-      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-      overflow: hidden;
-    }
-    .wrap {
-      position: relative;
-      width: 100vw;
-      height: 100vh;
+      background: #060609;
       display: flex;
       align-items: center;
       justify-content: center;
+      overflow: hidden;
     }
     canvas {
-      width: 100%;
-      height: 100%;
-      max-width: 540px;
-      object-fit: contain;
-    }
-    .caption {
-      position: absolute;
-      bottom: 24%;
-      left: 50%;
-      transform: translateX(-50%) translateY(16px);
-      opacity: 0;
-      transition: opacity 1.2s ease, transform 1.2s ease;
-      font-size: clamp(18px, 4vw, 28px);
-      letter-spacing: 0.04em;
-      text-align: center;
-      color: #ffe4ec;
-      text-shadow: 0 0 24px rgba(255, 77, 136, 0.55);
-      pointer-events: none;
-    }
-    .caption.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-    .card {
-      position: absolute;
-      bottom: 6%;
-      left: 50%;
-      transform: translateX(-50%);
-      width: min(90vw, 440px);
-      background: rgba(18, 19, 28, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 14px;
-      padding: 12px 14px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      line-height: 1.5;
-      backdrop-filter: blur(8px);
-    }
-    .card-top {
-      color: #9aa0b4;
-      font-size: 11px;
-      margin-bottom: 6px;
-    }
-    .line {
-      padding: 1px 6px;
-      border-radius: 6px;
-      color: #cfd5e6;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .line.active {
-      background: rgba(255, 92, 141, 0.22);
-      color: #fff;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      image-rendering: pixelated;
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <canvas id="c" width="1080" height="1920"></canvas>
-    <div class="caption" id="caption">ты — моё любимое место</div>
-    <div class="card">
-      <div class="card-top">heart.ts</div>
-      <div class="line active" id="l0">const mood = "soft";</div>
-      <div class="line" id="l1">const shape = buildHeartParticles(words);</div>
-      <div class="line" id="l2">return "для тебя";</div>
-    </div>
-  </div>
-
+  <canvas id="scene"></canvas>
   <script>
-    const canvas = document.getElementById('c');
+    const canvas = document.getElementById('scene');
     const ctx = canvas.getContext('2d');
-    const caption = document.getElementById('caption');
-    const lines = [
-      document.getElementById('l0'),
-      document.getElementById('l1'),
-      document.getElementById('l2')
-    ];
 
-    const words = ['love', 'te amo', 'heart', 'always', 'miss u'];
-    const particles = [];
-    const total = 420;
+    const COLS = 92;
+    const ROWS = 128;
 
-    function heartPoint(t, scale = 24) {
-      const x = 16 * Math.pow(Math.sin(t), 3);
-      const y = -(
-        13 * Math.cos(t) -
-        5 * Math.cos(2 * t) -
-        2 * Math.cos(3 * t) -
-        Math.cos(4 * t)
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Базовая палитра букета (пиксельные блоки с лёгкой глубиной)
+    const PAL = {
+      bg: '#060609',
+      wrapDark: '#5b4459',
+      wrapMid: '#8a6b86',
+      wrapLight: '#b99ab4',
+      wrapHighlight: '#d9c2d6',
+      stem: '#2f4733',
+      leaf: '#3e5e41',
+      leafDark: '#233626',
+      roseDark: '#5b3942',
+      roseMid: '#8d5b66',
+      roseLight: '#b8838e',
+      lilyDeep: '#9e3b64',
+      lilyMid: '#d96b96',
+      lilyLight: '#f6b3cc',
+      lilyCore: '#fff0f6',
+      stamen: '#d89b48',
+      ribbon: '#c7b2c7',
+      ribbonShadow: '#7b637c',
+      butterfly1: '#3b82f6',
+      butterfly2: '#93c5fd',
+      butterflyDark: '#1d4ed8'
+    };
+
+    function dist(x, y, cx, cy) {
+      return Math.hypot(x - cx, y - cy);
+    }
+
+    function drawPixel(gx, gy, color, cellW, cellH, offX, offY) {
+      ctx.fillStyle = color;
+      ctx.fillRect(
+        Math.floor(offX + gx * cellW),
+        Math.floor(offY + gy * cellH),
+        Math.ceil(cellW - 0.6),
+        Math.ceil(cellH - 0.6)
       );
-      return {
-        x: canvas.width / 2 + x * scale,
-        y: canvas.height * 0.42 + y * scale
-      };
     }
 
-    for (let i = 0; i < total; i++) {
-      const t = (i / total) * Math.PI * 2;
-      const jitter = 0.35 + Math.random() * 0.65;
-      const base = heartPoint(t, 24 * jitter);
-      particles.push({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        tx: base.x + (Math.random() - 0.5) * 26,
-        ty: base.y + (Math.random() - 0.5) * 26,
-        word: words[i % words.length],
-        size: 13 + Math.random() * 8,
-        alpha: 0.45 + Math.random() * 0.55
-      });
+    function drawLily(grid, cx, cy, scale, angleOffset, seed) {
+      const petals = 6;
+      for (let p = 0; p < petals; p++) {
+        const a = (p * Math.PI * 2) / petals + angleOffset;
+        const len = 15 * scale;
+        const wid = 6.2 * scale;
+        for (let t = 0; t <= 1; t += 0.04) {
+          const curve = Math.sin(t * Math.PI) * wid;
+          const r = t * len;
+          const steps = Math.max(1, Math.ceil(curve * 1.4));
+          for (let s = -steps; s <= steps; s++) {
+            const lat = (s / steps) * curve;
+            const px = cx + Math.cos(a) * r - Math.sin(a) * lat;
+            const py = cy + Math.sin(a) * r * 0.85 + Math.cos(a) * lat * 0.85;
+            const gx = Math.round(px);
+            const gy = Math.round(py);
+            if (gx < 0 || gx >= COLS || gy < 0 || gy >= ROWS) continue;
+
+            const edge = Math.abs(s) / Math.max(1, steps);
+            const vein = Math.abs(Math.sin(t * 14 + seed + p)) < 0.18;
+            let col = PAL.lilyMid;
+            if (t < 0.25) col = PAL.lilyDeep;
+            else if (edge > 0.72) col = PAL.lilyLight;
+            else if (vein && t > 0.35) col = PAL.lilyCore;
+            else if (t > 0.78) col = PAL.lilyLight;
+
+            grid[gy][gx] = col;
+          }
+        }
+      }
+      // Тычинки и центр
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI * 2) / 6 + seed;
+        const gx = Math.round(cx + Math.cos(a) * 2.2 * scale);
+        const gy = Math.round(cy + Math.sin(a) * 2.2 * scale);
+        if (grid[gy] && grid[gy][gx] !== undefined) grid[gy][gx] = PAL.stamen;
+      }
+      const icx = Math.round(cx), icy = Math.round(cy);
+      if (grid[icy] && grid[icy][icx] !== undefined) grid[icy][icx] = PAL.lilyCore;
     }
 
-    let start = performance.now();
+    function drawRose(grid, cx, cy, rad, seed) {
+      for (let y = Math.floor(cy - rad); y <= Math.ceil(cy + rad); y++) {
+        for (let x = Math.floor(cx - rad); x <= Math.ceil(cx + rad); x++) {
+          if (x < 0 || x >= COLS || y < 0 || y >= ROWS) continue;
+          const d = dist(x, y, cx, cy);
+          if (d > rad) continue;
+          const ang = Math.atan2(y - cy, x - cx);
+          const swirl = Math.sin(d * 1.6 - ang * 3 + seed);
+          if (d < rad * 0.35) grid[y][x] = PAL.roseDark;
+          else if (swirl > 0.35) grid[y][x] = PAL.roseLight;
+          else if (swirl > -0.35) grid[y][x] = PAL.roseMid;
+          else grid[y][x] = PAL.roseDark;
+        }
+      }
+    }
 
-    function frame(now) {
-      const elapsed = (now - start) / 1000;
-      ctx.fillStyle = 'rgba(7, 7, 11, 0.22)';
+    function buildGrid(time) {
+      const grid = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+
+      // Зелень и листья за букетом
+      const leaves = [
+        [24, 54, -0.8, 12], [68, 52, 0.8, 12], [30, 68, -0.5, 11],
+        [62, 66, 0.5, 11], [46, 72, 0.0, 10], [19, 63, -1.1, 9], [73, 61, 1.1, 9]
+      ];
+      for (const [lx, ly, ang, len] of leaves) {
+        for (let i = 0; i < len; i++) {
+          const w = Math.sin((i / len) * Math.PI) * 3.2;
+          for (let j = -Math.ceil(w); j <= Math.ceil(w); j++) {
+            const gx = Math.round(lx + Math.cos(ang) * i - Math.sin(ang) * j);
+            const gy = Math.round(ly + Math.sin(ang) * i + Math.cos(ang) * j);
+            if (gx >= 0 && gx < COLS && gy >= 0 && gy < ROWS) {
+              grid[gy][gx] = Math.abs(j) > w * 0.6 ? PAL.leafDark : PAL.leaf;
+            }
+          }
+        }
+      }
+
+      // Упаковка (конус букета снизу вверх)
+      for (let y = 58; y <= 116; y++) {
+        const t = (y - 58) / (116 - 58);
+        const halfW = 34 * (1 - t * 0.78);
+        const cx = COLS / 2;
+        for (let x = Math.floor(cx - halfW); x <= Math.ceil(cx + halfW); x++) {
+          if (x < 0 || x >= COLS) continue;
+          const rel = (x - cx) / Math.max(1, halfW);
+          const fold = Math.sin(rel * Math.PI * 3 + t * 1.4);
+          let col = PAL.wrapMid;
+          if (rel < -0.72 || rel > 0.76) col = PAL.wrapDark;
+          else if (fold > 0.55 && t < 0.75) col = PAL.wrapHighlight;
+          else if (fold > 0.05) col = PAL.wrapLight;
+          else if (fold < -0.45) col = PAL.wrapDark;
+
+          // Лёгкая текстура пикселей
+          if (((x * 13 + y * 7) % 11) === 0) col = PAL.wrapDark;
+          grid[y][x] = col;
+        }
+      }
+
+      // Бантик на упаковке
+      const bowY = 98;
+      const bowX = Math.floor(COLS / 2);
+      for (let dy = -4; dy <= 5; dy++) {
+        for (let dx = -11; dx <= 11; dx++) {
+          const gx = bowX + dx, gy = bowY + dy;
+          if (gx < 0 || gx >= COLS || gy < 0 || gy >= ROWS) continue;
+          if (Math.abs(dx) <= 2 && Math.abs(dy) <= 3) {
+            grid[gy][gx] = PAL.ribbonShadow;
+          } else if (Math.abs(dy) <= 3.5 - Math.abs(dx) * 0.22) {
+            grid[gy][gx] = (dx + dy) % 2 === 0 ? PAL.ribbon : PAL.ribbonShadow;
+          }
+        }
+      }
+      // Ленты вниз
+      for (let i = 0; i < 12; i++) {
+        for (let s = -1; s <= 1; s++) {
+          const lx = bowX - 3 - Math.floor(i * 0.45) + s;
+          const rx = bowX + 3 + Math.floor(i * 0.45) + s;
+          const ly = bowY + 3 + i;
+          if (ly < ROWS) {
+            if (lx >= 0 && lx < COLS) grid[ly][lx] = PAL.ribbon;
+            if (rx >= 0 && rx < COLS) grid[ly][rx] = PAL.ribbonShadow;
+          }
+        }
+      }
+
+      // Бутоны роз в глубине букета
+      drawRose(grid, 31, 46, 8.5, 1.1);
+      drawRose(grid, 61, 44, 8.5, 2.4);
+      drawRose(grid, 46, 56, 8.0, 3.7);
+      drawRose(grid, 24, 57, 7.0, 4.9);
+      drawRose(grid, 68, 55, 7.0, 5.5);
+
+      // Крупные лилии (с лёгким дыханием)
+      const sway = Math.sin(time * 1.4) * 0.04;
+      drawLily(grid, 46, 33, 1.18, 0.2 + sway, 1.0);
+      drawLily(grid, 27, 41, 1.02, 0.8 - sway, 2.2);
+      drawLily(grid, 65, 39, 1.05, 1.4 + sway, 3.5);
+      drawLily(grid, 38, 52, 0.92, 0.5 + sway, 4.1);
+      drawLily(grid, 56, 51, 0.95, 1.1 - sway, 5.3);
+
+      // Маленькая синяя бабочка сверху слева (как в видео)
+      const bx = 24 + Math.cos(time * 1.1) * 2.2;
+      const by = 22 + Math.sin(time * 1.7) * 1.8;
+      const flap = Math.max(0.35, Math.abs(Math.cos(time * 6.5)));
+      for (let dy = -5; dy <= 5; dy++) {
+        for (let dx = -7; dx <= 7; dx++) {
+          const sx = dx / flap;
+          const d = Math.hypot(sx * 0.9, dy * 1.25);
+          if (d < 5.6 && !(Math.abs(dx) <= 1 && Math.abs(dy) <= 4)) {
+            const gx = Math.round(bx + dx);
+            const gy = Math.round(by + dy);
+            if (gx >= 0 && gx < COLS && gy >= 0 && gy < ROWS) {
+              grid[gy][gx] = d < 2.2 ? PAL.butterfly2 : (d < 4.2 ? PAL.butterfly1 : PAL.butterflyDark);
+            }
+          }
+        }
+      }
+
+      return grid;
+    }
+
+    function render(now) {
+      const t = now * 0.001;
+      ctx.fillStyle = PAL.bg;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      const pulse = 1 + Math.sin(elapsed * 3.2) * 0.035;
-      const cx = canvas.width / 2;
-      const cy = canvas.height * 0.42;
+      const grid = buildGrid(t);
+      const cell = Math.min(canvas.width / COLS, canvas.height / ROWS);
+      const offX = (canvas.width - COLS * cell) / 2;
+      const offY = (canvas.height - ROWS * cell) / 2;
 
-      for (const p of particles) {
-        const targetX = cx + (p.tx - cx) * pulse;
-        const targetY = cy + (p.ty - cy) * pulse;
-
-        p.x += (targetX - p.x) * 0.045;
-        p.y += (targetY - p.y) * 0.045;
-
-        ctx.font = `600 ${p.size}px ui-sans-serif, system-ui, sans-serif`;
-        ctx.fillStyle = `rgba(255, 110, 155, ${p.alpha})`;
-        ctx.fillText(p.word, p.x, p.y);
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const col = grid[y][x];
+          if (col) drawPixel(x, y, col, cell, cell, offX, offY);
+        }
       }
-
-      // Подсветка строк карточки
-      const activeIdx = elapsed < 2 ? 0 : elapsed < 4.5 ? 1 : 2;
-      lines.forEach((el, idx) => el.classList.toggle('active', idx === activeIdx));
-
-      if (elapsed > 2.2) {
-        caption.classList.add('show');
-      }
-
-      requestAnimationFrame(frame);
+      requestAnimationFrame(render);
     }
 
-    requestAnimationFrame(frame);
+    requestAnimationFrame(render);
   </script>
 </body>
 </html>
